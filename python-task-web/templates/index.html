@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Python Task Web</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Tasks</h1>
+
+    <form id="addForm">
+      <input id="taskInput" placeholder="Add a new task" autocomplete="off" />
+      <button type="submit">Add</button>
+    </form>
+
+    <ul id="taskList"></ul>
+  </main>
+
+<script>
+async function fetchTasks() {
+  const res = await fetch('/api/tasks');
+  const data = await res.json();
+  renderTasks(data);
+}
+
+function renderTasks(tasks) {
+  const ul = document.getElementById('taskList');
+  ul.innerHTML = '';
+  tasks.forEach(t => {
+    const li = document.createElement('li');
+    li.className = t.done ? 'done' : '';
+    li.innerHTML = `
+      <span class="text">${escapeHtml(t.text)}</span>
+      <div class="actions">
+        <button data-id="${t.id}" class="toggle">${t.done ? 'Undo' : 'Done'}</button>
+        <button data-id="${t.id}" class="del">Delete</button>
+      </div>
+    `;
+    ul.appendChild(li);
+  });
+}
+
+function escapeHtml(s){ return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+document.getElementById('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = document.getElementById('taskInput');
+  const text = input.value.trim();
+  if (!text) return;
+  await fetch('/api/tasks', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text})
+  });
+  input.value = '';
+  fetchTasks();
+});
+
+document.getElementById('taskList').addEventListener('click', async (e) => {
+  const id = e.target?.dataset?.id;
+  if (!id) return;
+  const action = e.target.className;
+  if (action === 'del') {
+    await fetch(`/api/tasks/${id}`, {method: 'DELETE'});
+    fetchTasks();
+  } else if (action === 'toggle') {
+    // naive toggle: request current list then flip the task
+    const res = await fetch('/api/tasks');
+    const tasks = await res.json();
+    const t = tasks.find(x => x.id === Number(id));
+    if (!t) return;
+    await fetch(`/api/tasks/${id}`, {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({done: !t.done})
+    });
+    fetchTasks();
+  }
+});
+
+// load on start
+fetchTasks();
+</script>
+</body>
+</html>
